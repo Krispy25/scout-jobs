@@ -141,7 +141,16 @@ It uses your own free Hunter.io key (50 credits a month):
 
 Scout looks people up only when you press **Find** on a job, keeps each
 company's list for 30 days so it isn't paid for twice, and stops at your
-monthly budget. Write to one person about one job, and stop if they ask.
+monthly budget.
+
+You can also turn on **Monid** (free, no Hunter key needed). It lists people at
+the company from LinkedIn data, and finds a person's work email when you press
+**Get email**, up to 30 a day. Run `./init.sh` and say yes to Monid, make a key
+at [app.monid.ai](https://app.monid.ai), run `monid keys add -k YOUR_KEY -l main`, then tick **Also
+search with Monid** in step 9. Monid gets the company, a job title and the
+person's profile link, never your resume.
+
+Write to one person about one job, and stop if they ask.
 
 ## Commands
 
@@ -161,6 +170,7 @@ monthly budget. Write to one person about one job, and stop if they ask.
 | `python -m jobhunt log` | Applications sent, how, and the site's confirmation |
 | `python -m jobhunt telegram pair\|test\|unlink` | Link your phone to approve from Telegram |
 | `python -m jobhunt contacts <id> [--who team] [--refresh]` | People to reach at that job's company (uses Hunter credits) |
+| `python -m jobhunt contacts <id> --monid` then `--email <number>` | The same with Monid's free search, one email at a time |
 | `python -m jobhunt outreach <id> <email>` | A short email draft to one of them; you send it |
 | `python -m jobhunt summary` | Last 24 hours, and what's waiting on you |
 | `python -m jobhunt serve` | The dashboard |

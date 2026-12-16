@@ -180,6 +180,20 @@ def build_server(tools: ScoutTools):
         return tools.find_contacts(job_id, who, refresh)
 
     @server.tool()
+    def find_people_free(job_id: str, who: str = "recruiters", refresh: bool = False) -> dict:
+        """People at the job's company through Monid's free search (LinkedIn data, 30 searches a day), with
+        name, title, employer and profile link, but no email yet. same_company false means only the name
+        looks similar, so tell the user to check. Only when the user asks; needs Monid turned on in
+        Settings, step 9."""
+        return tools.find_people_free(job_id, who, refresh)
+
+    @server.tool()
+    def get_person_email(job_id: str, person_id: int) -> dict:
+        """The work email of one person from find_people_free (free, 30 a day, 3 a minute, up to a minute
+        each). Only for people the user picked. They then count as a contact for draft_outreach."""
+        return tools.get_person_email(job_id, person_id)
+
+    @server.tool()
     def draft_outreach(job_id: str, email: str) -> dict:
         """A short email draft to one contact of this job, written only from the user's resume
         (checked like the cover letter). The user reads, edits and sends it themselves; there is no

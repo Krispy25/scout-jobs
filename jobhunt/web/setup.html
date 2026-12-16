@@ -185,8 +185,8 @@
   <section class="panel step" id="contacts">
     <div class="num">9</div>
     <div>
-      <h2>Hiring contacts <span class="chip" style="vertical-align:middle">optional · free key</span></h2>
-      <p>On each job, Scout can list recruiters, HR and hiring managers at that company with their emails, and draft a short note from your resume that you send yourself. It uses Hunter.io with your own free key (50 credits a month, about 1 per email found), and only when you press <b>Find</b> on a job. Scout never emails anyone.</p>
+      <h2>Hiring contacts <span class="chip" style="vertical-align:middle">optional · free</span></h2>
+      <p>On each job, Scout can list recruiters, HR and hiring managers at that company with their emails, and draft a short note from your resume that you send yourself. It uses Hunter.io with your own free key (50 credits a month, about 1 per email found), Monid's free search, or both, and only when you press a button on a job. Scout never emails anyone.</p>
       <ol class="hint" style="margin:0 0 12px;padding-left:18px;display:block">
         <li>Make a free account at <a href="{{ ct.signup }}" target="_blank" rel="noopener">hunter.io</a> (no card needed).</li>
         <li>In Hunter, open <b>API</b> from your account menu and copy your API key.</li>
@@ -200,6 +200,8 @@
       </div>
       <label class="range" style="margin-top:12px">People per search <input type="number" name="contacts_per_lookup" value="{{ ct.per_lookup }}" min="1" max="10" style="width:70px"> (each one found uses about 1 credit)</label>
       {% if ct.has_key %}<label class="switch" style="margin-top:6px"><input type="checkbox" name="hunter_forget"> Forget the key</label>{% endif %}
+      <label class="switch" style="margin-top:16px"><input type="checkbox" name="monid_enabled" {% if ct.monid_on %}checked{% endif %}> Also search with Monid (free)</label>
+      <p class="hint" style="margin:6px 0 0;display:block">Finds people from LinkedIn data, then their work email when you press <b>Get email</b>: up to 30 searches and 30 emails a day, no Hunter key needed. Only the company, a job title and the person's profile link are sent to Monid, never your resume. {% if ct.monid_installed %}Monid is installed on this computer. If it says it isn't signed in, make a key at <a href="{{ ct.monid_signup }}" target="_blank" rel="noopener">app.monid.ai</a> and run <code>monid keys add -k YOUR_KEY -l main</code> in a terminal.{% else %}Monid isn't installed yet: run <code>./init.sh</code> and say yes to it, then sign in at <a href="{{ ct.monid_signup }}" target="_blank" rel="noopener">app.monid.ai</a>.{% endif %}</p>
     </div>
   </section>
 

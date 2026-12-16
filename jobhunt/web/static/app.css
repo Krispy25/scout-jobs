@@ -380,6 +380,7 @@ details.adv[open] summary::after { content: "–"; }
 .toast.sticky { background: var(--ink); color: var(--on-ink); box-shadow: 5px 5px 0 var(--blue); bottom: 84px; }
 
 /* People to reach (hiring contacts) */
+.people .via { font-size: 15px; margin: 18px 0 8px; }
 .people-find { display: flex; flex-wrap: wrap; gap: 8px; }
 .contacts { list-style: none; padding: 0; margin: 16px 0 0; border-top: var(--b); }
 .contacts li { padding: 14px 0; border-bottom: 1px solid var(--faint); display: flex; flex-direction: column; gap: 6px; }

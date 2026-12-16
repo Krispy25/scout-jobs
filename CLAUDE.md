@@ -263,9 +263,18 @@ Scout.ai, on 2026-12-10). Licensed PolyForm Noncommercial 1.0.0 since 2026-12-12
   deleted after 90 days. The key lives only in the gitignored `config.yaml` (or
   `HUNTER_API_KEY`), goes to Hunter as a header, is never shown, logged or
   editable through MCP. Apollo (API terms), Snov.io (no free API), LinkedIn
-  scraping and mail-server pinging were ruled out. **Scout never sends
+  scraping by Scout and mail-server pinging were ruled out. **Scout never sends
   outreach email**: it writes checked drafts (same no-invention rules as cover
   letters) that the user sends from their own email app.
+- **Monid's free people search is a second, optional source** (2026-12-15, the
+  maintainer asked for it and is fine with its LinkedIn data): off by default
+  (`contacts.monid.enabled`). `monid.py` runs the `monid` command, which keeps
+  its own key (Scout never sees it), and can call only two $0 tools: people
+  search and work email. Find lists people; Get email looks up one person (up to
+  a minute, 3 a minute, 30 a day, counted in `monid_calls`). Search matches
+  company names loosely, so other companies are dropped, or marked "Check the
+  company" when nobody matches exactly. Only company, job title and profile link
+  are sent, never the resume. Found emails join `contacts` (provider "monid").
 - **An approval covers exactly what the user saw**: Apply re-opens the form,
   refuses if the form's questions changed (fingerprint), and puts back the
   exact approved answers (`set_answers(remember=False)`, so one-job drafts never
@@ -336,6 +345,7 @@ jobhunt/
   resumes.py   resume versions: list, add, switch, remove
   contacts.py  hiring contacts: Hunter client (key redacted), company domain
                guessing, badges, per-company cache, credit budget, do-not-contact
+  monid.py     free people search + work email through the monid command
   outreach.py  short outreach email drafts from the resume, checked like cover
                letters; mailto links; Scout never sends them
   server.py    FastAPI app: board, job pages, setup, resume, queue, Ask Scout,
@@ -500,6 +510,10 @@ in pass 1; pass 2 catches them), and a look at scores for a non-tech resume.
       Tests: `tests/test_contacts.py` (fake Hunter).
       Test key saves all of step 9 and turns the switch on when the first key
       works; the job panel says whether the key or the switch is missing.
+      Monid (2026-12-15): tables `monid_people`, `monid_searches`, `monid_calls`;
+      CLI `contacts <id> --monid` / `--email N`; MCP `find_people_free`,
+      `get_person_email`; `tests/test_monid.py` (fake monid command). Optional
+      step in init.sh; not in init.bat and untested on Windows.
   - Not verified: a real Hunter key and response, `/v2/account` (parsed
     loosely), a real draft from qwen2.5. No Ask Scout action for contacts yet.
 - [ ] Step 7: polish + launch: website in docs/ (live), license (PolyForm Noncommercial since 2026-12-12), README with demo GIF, Show HN, Reddit

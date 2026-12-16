@@ -68,7 +68,7 @@ EDITABLE = {
     "auto.enabled": bool, "auto.mode": str, "auto.min_score": (int, float), "auto.daily_cap": int,
     "auto.ask_hours": (int, float), "cover_letter.enabled": bool,
     "server.every_minutes": int,
-    "contacts.enabled": bool, "contacts.per_lookup": int,
+    "contacts.enabled": bool, "contacts.per_lookup": int, "contacts.monid.enabled": bool,
     "learning.auto": bool, "scoring.learned": bool, "learning.log": bool,
 }
 APPLICANT_KEYS = ("first_name", "last_name", "email", "phone", "linkedin", "github", "website",
@@ -377,6 +377,32 @@ class ScoutTools:
                         "they read and send themselves, one person at a time."}
 
     @_locked
+    def find_people_free(self, job_id: str, who: str = "recruiters", refresh: bool = False) -> dict:
+        from . import contacts, monid
+        row = self._row(job_id)
+        try:
+            out = monid.find(self.conn, self.cfg, dict(row), who=who, refresh=bool(refresh))
+        except contacts.ContactsError as e:
+            return {"error": str(e)}
+        return {"company": contacts.company_label(row["company"]), "message": out["message"],
+                "people": [{"person_id": p["id"], "name": p["name"], "title": p["title"],
+                            "works_at": p["at_company"], "same_company": bool(p["same"]), "location": p["location"],
+                            "linkedin": p["linkedin"]} for p in out["people"]],
+                "emails_left_today": monid.left_today(self.conn, "email")}
+
+    @_locked
+    def get_person_email(self, job_id: str, person_id: int) -> dict:
+        from . import contacts, monid
+        row = self._row(job_id)
+        try:
+            out = monid.get_email(self.conn, self.cfg, row["company"], person_id)
+        except contacts.ContactsError as e:
+            return {"error": str(e)}
+        c = next((c for c in contacts.stored(self.conn, row["company"]) if c["email"] == out["email"]), None)
+        return {**out, "how_sure": c["badge_help"] if c else None,
+                "note": "Scout never emails these people. Offer the user a draft (draft_outreach)."}
+
+    @_locked
     def draft_outreach(self, job_id: str, email: str) -> dict:
         from . import outreach
         self._row(job_id)
@@ -415,10 +441,11 @@ class ScoutTools:
         raw = config_mod.load_raw(self._need_config_path())
         out = {k: copy.deepcopy(raw.get(k)) for k in ("brain", "profile", "sources", "auto", "server")}
         out["applicant"] = {k: (raw.get("applicant") or {}).get(k) for k in APPLICANT_KEYS}
-        from . import contacts
+        from . import contacts, monid
         cs = contacts.settings(raw)   # never the Hunter key itself
         out["contacts"] = {"enabled": cs["enabled"], "per_lookup": cs["per_lookup"],
-                           "monthly_budget": cs["monthly_budget"], "has_hunter_key": bool(cs["key"])}
+                           "monthly_budget": cs["monthly_budget"], "has_hunter_key": bool(cs["key"]),
+                           "monid": monid.enabled(raw)}
         out["editable"] = sorted(EDITABLE) + [f"applicant.{k}" for k in APPLICANT_KEYS]
         return out
 

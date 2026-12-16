@@ -131,6 +131,14 @@ elif [[ $YES == 0 ]] && ask "Install JobSpy? It scrapes those sites, which is ag
   .venv/bin/python -m pip install -q python-jobspy && ok "installed; turn it on in Settings"
 else ok "skipped (you can run ./init.sh again later)"; fi
 
+# ---------- optional: Monid ----------
+step "Optional: free people search for hiring contacts (Monid)"
+if have monid; then ok "installed (turn it on in Settings, step 9)"
+elif ! have npm; then ok "skipped (needs Node.js; Scout works fine without it)"
+elif [[ $YES == 0 ]] && ask "Install Monid? It finds people at a job's company from LinkedIn data. Needs a free account at app.monid.ai." n; then
+  npm install -g @monid-ai/cli && ok "installed; run 'monid keys add -k YOUR_KEY -l main', then turn it on in Settings, step 9" || warn "couldn't install Monid; Scout works fine without it"
+else ok "skipped (you can run ./init.sh again later)"; fi
+
 # ---------- config.yaml ----------
 step "Settings"
 if [[ -f config.yaml ]]; then ok "config.yaml already exists (kept as is)"

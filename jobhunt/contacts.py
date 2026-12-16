@@ -13,8 +13,9 @@ Rules this module keeps:
     the same company share it and cost nothing,
   - a monthly budget (50) stops lookups before Hunter starts refusing,
   - contacts kept longer than `keep_days` (90) are deleted,
-  - only Hunter's API and the posting text Scout already has: no LinkedIn, no
-    scraping, no pinging mail servers,
+  - only Hunter's API, the posting text Scout already has and, if you turn it
+    on, Monid's free people tools (monid.py): Scout itself never opens LinkedIn,
+    scrapes pages or pings mail servers,
   - Scout never sends anything to these people. outreach.py writes a draft that
     you send yourself.
 """
@@ -302,6 +303,11 @@ def _row(r) -> dict:
     c["badge_help"] = BADGE_HELP[c["badge"]]
     if c["verification"] == "accept_all":
         c["badge_help"] += " The company's mail server accepts any address, so it can't be fully checked."
+    if c.get("provider") == "monid":
+        c["badge_help"] = ("Monid's source checked this address." if c["badge"] == "verified" else
+                           "Found by Monid, but nobody checked the address. It may bounce.")
+        c["where"], c["first_source"] = f"Monid · address at {c['domain']}", None
+        return c
     seen = [s.get("last_seen_on") for s in c["sources"] if s.get("last_seen_on")]
     c["where"] = ("Hunter · seen on " + (f"{len(c['sources'])} page" + ("s" if len(c["sources"]) != 1 else ""))
                   + (f", last {max(seen)[:7]}" if seen else "")) if c["sources"] else "Hunter · email pattern"
@@ -315,6 +321,7 @@ def purge(conn, cfg: dict) -> int:
         return 0
     cut = (_now() - timedelta(days=days)).isoformat(timespec="seconds")
     n = conn.execute("DELETE FROM contacts WHERE fetched_at < ?", (cut,)).rowcount
+    n += conn.execute("DELETE FROM monid_people WHERE fetched_at < ?", (cut,)).rowcount
     conn.commit()
     return n
 
@@ -358,6 +365,9 @@ def forget(conn, company: str) -> int:
     monthly count stays right."""
     key = company_key(company)
     n = conn.execute("DELETE FROM contacts WHERE company = ?", (key,)).rowcount
+    n += conn.execute("DELETE FROM monid_people WHERE company = ? AND email IS NULL", (key,)).rowcount
+    conn.execute("DELETE FROM monid_people WHERE company = ?", (key,))
+    conn.execute("DELETE FROM monid_searches WHERE company = ?", (key,))
     conn.execute("DELETE FROM company_domains WHERE company = ?", (key,))
     conn.execute("UPDATE contact_lookups SET ok = 0 WHERE company = ?", (key,))   # a new Find looks again
     conn.commit()
@@ -480,6 +490,7 @@ def verify(conn, cfg: dict, company: str, email: str, hunter: Hunter | None = No
 
 def view(conn, cfg: dict, job: dict) -> dict:
     """Everything the job page's People to reach panel shows. No network."""
+    from . import monid   # monid.py uses this module
     s = settings(cfg)
     company = job["company"]
     purge(conn, cfg)
@@ -489,6 +500,7 @@ def view(conn, cfg: dict, job: dict) -> dict:
     people = stored(conn, company)
     for p in people:
         p["do_not_contact"] = p["email"] in blocked
+        p["other_domain"] = p["provider"] == "monid" and not monid.address_fits(p["domain"], company, domain)
     known = {p["email"] for p in people}
     posting = [{"email": e, "badge": "posting", "badge_text": BADGE_TEXT["posting"], "badge_help": BADGE_HELP["posting"],
                 "do_not_contact": e in blocked}
@@ -500,7 +512,7 @@ def view(conn, cfg: dict, job: dict) -> dict:
         "domain": domain, "domain_how": how, "eu": bool(crow and crow["country"] in EU),
         "people": people, "posting": posting, "looked": looked, "per_lookup": s["per_lookup"],
         "budget": s["monthly_budget"], "used": used, "left": max(0.0, s["monthly_budget"] - used),
-        "who_names": WHO, "signup": SIGNUP,
+        "who_names": WHO, "signup": SIGNUP, "monid": monid.view(conn, cfg, company),
     }
 
 

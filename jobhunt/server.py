@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import config as config_mod
-from . import approvals, assistant, auto, contacts, db, feedback, outreach, pipeline, render, telegram
+from . import approvals, assistant, auto, contacts, db, feedback, monid, outreach, pipeline, render, telegram
 from . import resume_struct as rs
 from . import resumes
 from .llm import Ollama
@@ -388,6 +388,32 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
             msg = str(e)
         return _to_job(job_id, msg)
 
+    @app.post("/job/{job_id}/monid/find")
+    def monid_find(job_id: str, who: str = Form("recruiters"), refresh: str = Form("")):
+        cn = conn()
+        job = _job_or_404(cn, job_id)
+        try:
+            msg = monid.find(cn, cfg(), job, who=who, refresh=bool(refresh))["message"]
+        except contacts.ContactsError as e:
+            msg = str(e)
+        return _to_job(job_id, msg)
+
+    @app.post("/job/{job_id}/monid/email")
+    def monid_email(job_id: str, person: int = Form(...)):
+        cn = conn()
+        job = _job_or_404(cn, job_id)
+        try:
+            msg = monid.get_email(cn, cfg(), job["company"], person)["message"]
+        except contacts.ContactsError as e:
+            msg = str(e)
+        return _to_job(job_id, msg)
+
+    @app.post("/job/{job_id}/monid/hide")
+    def monid_hide(job_id: str, person: int = Form(...)):
+        cn = conn()
+        monid.hide(cn, _job_or_404(cn, job_id)["company"], person)
+        return _to_job(job_id, "Hidden.")
+
     @app.post("/job/{job_id}/contacts/verify")
     def contacts_verify(job_id: str, email: str = Form(...)):
         cn = conn()
@@ -468,6 +494,7 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
         had_key = bool(contacts.settings(raw)["key"])
         if "contacts_shown" in form:
             ct["enabled"] = "contacts_enabled" in form
+            ct["monid"] = {"enabled": "monid_enabled" in form}
             try:
                 ct["per_lookup"] = max(1, min(10, int(form.get("contacts_per_lookup") or 5)))
             except ValueError:
@@ -754,7 +781,9 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
         tg = telegram.settings(raw)
         cs = contacts.settings(raw)
         return page(request, "setup.html", ct={"enabled": cs["enabled"], "has_key": bool(cs["key"]),
-                                               "per_lookup": cs["per_lookup"], "signup": contacts.SIGNUP}, raw=raw, has_config=config_path.exists(),
+                                               "per_lookup": cs["per_lookup"], "signup": contacts.SIGNUP,
+                                               "monid_on": monid.enabled(raw), "monid_installed": bool(monid.command()),
+                                               "monid_signup": monid.SIGNUP}, raw=raw, has_config=config_path.exists(),
                     applicant=raw.get("applicant") or {}, suggested=suggested,
                     resume_ok=configured(), nav="setup", mode=approvals.mode(raw),
                     tg={"has_token": bool(tg["token"]), "linked": bool(tg["token"] and tg["chat_id"]),
@@ -834,6 +863,7 @@ def create_app(config_path: str | Path = "config.yaml", schedule: bool = True) -
         if "contacts_shown" in form:
             ct = raw.get("contacts") if isinstance(raw.get("contacts"), dict) else {}
             ct["enabled"] = "contacts_enabled" in form
+            ct["monid"] = {"enabled": "monid_enabled" in form}
             try:
                 ct["per_lookup"] = max(1, min(10, int(form.get("contacts_per_lookup") or 5)))
             except ValueError:

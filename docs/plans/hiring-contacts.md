@@ -73,3 +73,11 @@ There is no tool to send email.
 Built and tested with a fake Hunter (`tests/test_contacts.py`). Not yet
 verified: a real Hunter key and response, the account endpoint behind
 **Test key**, and a real draft from qwen2.5.
+
+## Monid's free people search (2026-12-15)
+
+A second, free source next to Hunter, off by default (`contacts.monid.enabled`,
+code in `jobhunt/monid.py`). Find lists people at the company from LinkedIn
+data; Get email looks up one person's work email. Both are Monid's $0 tools, so
+the earlier "no LinkedIn" choice was relaxed for this: Monid collects the data,
+Scout never opens LinkedIn. Scout still never sends an email.

@@ -125,19 +125,52 @@
       {% if (job.description or "")|length > 1800 %}<button class="btn ghost sm" style="margin-top:10px" data-expand="#desc">Show full posting</button>{% endif %}
     </section>
 
-    {% if people %}{% set P = people %}
+    {% if people %}{% set P = people %}{% set M = P.monid %}
+    {% set hunter_on = P.enabled and P.has_key %}{% set monid_on = P.enabled and M.on %}
     <section class="panel pad people" id="people">
       <div class="section-title">
         <h2>People to reach</h2>
-        {% if P.enabled and P.has_key %}<span class="muted small">{{ P.left|round(1)|replace(".0", "") }} of {{ P.budget|round|int }} Hunter credits left this month</span>{% endif %}
+        {% if hunter_on %}<span class="muted small">{{ P.left|round(1)|replace(".0", "") }} of {{ P.budget|round|int }} Hunter credits left this month</span>{% endif %}
       </div>
-      {% if not P.enabled or not P.has_key %}
+      {% if monid_on %}
+        <h3 class="via">Free search (Monid)</h3>
+        <div class="people-find">
+          {% for w, label in P.who_names.items() %}
+          <form method="post" action="/job/{{ job.id }}/monid/find" data-busy="Looking…">
+            <input type="hidden" name="who" value="{{ w }}">
+            {% if M.looked[w] %}<button class="btn sm" name="refresh" value="1">{{ icon("refresh") }} {{ label }}: look again</button>
+            {% else %}<button class="btn sm {% if loop.first %}primary{% endif %}">{{ icon("search") }} Find {{ label|lower }}</button>{% endif %}
+          </form>
+          {% endfor %}
+        </div>
+        <p class="hint">{{ icon("info") }} Lists people from LinkedIn data. Then press Get email for the ones you want; each takes up to a minute. Left today: {{ M.searches_left }} searches, {{ M.emails_left }} emails.</p>
+        {% if M.people %}
+        <ul class="contacts">
+          {% for c in M.people %}
+          <li>
+            <div class="who"><b>{{ c.name }}</b>{% if c.title %}<span class="muted">{{ c.title }}</span>{% endif %}
+              {% if not c.same %}<span class="chip warn">Check the company</span>{% endif %}</div>
+            <div class="muted small">{{ c.at_company or "Company not shown" }}{% if c.location %} · {{ c.location }}{% endif %} · <a href="{{ c.linkedin }}" target="_blank" rel="noopener nofollow">LinkedIn</a>{% if c.tried_at %} · no work email found{% endif %}</div>
+            <div class="acts">
+              <form method="post" action="/job/{{ job.id }}/monid/email" data-busy="Looking, up to a minute…"><input type="hidden" name="person" value="{{ c.id }}"><button class="btn sm {% if not c.tried_at %}primary{% endif %}">{{ icon("search") }} {% if c.tried_at %}Try again{% else %}Get email{% endif %}</button></form>
+              <form method="post" action="/job/{{ job.id }}/monid/hide"><input type="hidden" name="person" value="{{ c.id }}"><button class="btn ghost sm">Not this person</button></form>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% elif (M.looked.recruiters or M.looked.team) and not P.people %}
+        <p class="muted" style="margin:12px 0 0">Nobody found yet. Try the other button.</p>
+        {% endif %}
+      {% endif %}
+      {% if monid_on and hunter_on %}<h3 class="via">Hunter (uses your credits)</h3>{% endif %}
+      {% if monid_on and not hunter_on %}
+      {% elif not P.enabled or not P.has_key %}
         {% if P.has_key %}
         <p style="margin:0;color:var(--fg-2)">Your Hunter key is saved, but People to reach is switched off. In <a href="/setup#contacts">Settings, step 9</a>, tick <b>Show People to reach on each job</b> and press <b>Save</b>.</p>
         {% elif P.enabled %}
         <p style="margin:0;color:var(--fg-2)">People to reach is on, but there's no Hunter key yet. Paste your free key in <a href="/setup#contacts">Settings, step 9</a> and press <b>Test key</b>.</p>
         {% else %}
-        <p style="margin:0;color:var(--fg-2)">Scout can list recruiters, HR and hiring managers at {{ P.company }} with their emails, using your own free Hunter.io key. It's off until you add the key in <a href="/setup#contacts">Settings, step 9</a>.</p>
+        <p style="margin:0;color:var(--fg-2)">Scout can list recruiters, HR and hiring managers at {{ P.company }} with their emails, using your own free Hunter.io key or Monid's free search. It's off until you add the key or turn on Monid in <a href="/setup#contacts">Settings, step 9</a>.</p>
         {% endif %}
       {% else %}
         <div class="people-find">
@@ -172,10 +205,10 @@
             {% if c.confidence %}<span class="muted small">{{ c.confidence }}% sure</span>{% endif %}
           </div>
           <div class="addr"><code>{{ c.email }}</code> <button type="button" class="btn ghost sm" data-copy="{{ c.email }}">Copy</button></div>
-          <div class="muted small">{{ c.where }}{% if c.first_source %} · <a href="{{ c.first_source }}" target="_blank" rel="noopener nofollow">source page</a>{% endif %}{% if c.linkedin %} · <a href="{{ c.linkedin }}" target="_blank" rel="noopener nofollow">LinkedIn</a>{% endif %}{% if c.badge == "guessed" %} · may bounce{% endif %}</div>
+          <div class="muted small">{{ c.where }}{% if c.first_source %} · <a href="{{ c.first_source }}" target="_blank" rel="noopener nofollow">source page</a>{% endif %}{% if c.linkedin %} · <a href="{{ c.linkedin }}" target="_blank" rel="noopener nofollow">LinkedIn</a>{% endif %}{% if c.badge == "guessed" %} · may bounce{% endif %}{% if c.other_domain %} · <b>may not be a {{ P.company }} address: check first</b>{% endif %}</div>
           <div class="acts">
             <form method="post" action="/job/{{ job.id }}/outreach" data-busy="Writing…"><input type="hidden" name="email" value="{{ c.email }}"><button class="btn sm primary">{{ icon("send") }} Draft email</button></form>
-            {% if c.badge != "verified" %}<form method="post" action="/job/{{ job.id }}/contacts/verify" data-busy="Checking…"><input type="hidden" name="email" value="{{ c.email }}"><button class="btn sm" title="Uses half a credit">Verify</button></form>{% endif %}
+            {% if c.badge != "verified" and hunter_on %}<form method="post" action="/job/{{ job.id }}/contacts/verify" data-busy="Checking…"><input type="hidden" name="email" value="{{ c.email }}"><button class="btn sm" title="Uses half a credit">Verify</button></form>{% endif %}
             <form method="post" action="/job/{{ job.id }}/contacts/hide"><input type="hidden" name="email" value="{{ c.email }}"><button class="btn ghost sm">Not this person</button></form>
             <form method="post" action="/job/{{ job.id }}/contacts/dnc"><input type="hidden" name="email" value="{{ c.email }}"><button class="btn ghost sm">Don't contact</button></form>
           </div>
@@ -193,7 +226,7 @@
       </ul>
       {% if P.eu %}<p class="hint">{{ icon("alert") }} This company is in Europe, where some countries expect consent even for work email. Check the rules there before you write.</p>{% endif %}
       <p class="hint">{{ icon("info") }} Scout never emails anyone. Write one person at a time, keep it honest, and stop if they ask you to.</p>
-      {% if P.people %}<form method="post" action="/job/{{ job.id }}/contacts/forget" style="margin-top:8px"><button class="btn ghost sm">{{ icon("trash") }} Forget these contacts</button></form>{% endif %}
+      {% if P.people or M.people %}<form method="post" action="/job/{{ job.id }}/contacts/forget" style="margin-top:8px"><button class="btn ghost sm">{{ icon("trash") }} Forget these contacts</button></form>{% endif %}
       {% elif P.enabled and P.has_key and (P.looked.recruiters or P.looked.team) %}
       <p class="muted" style="margin:12px 0 0">Nobody found yet. Check the company's web address above, or try the other button.</p>
       {% endif %}

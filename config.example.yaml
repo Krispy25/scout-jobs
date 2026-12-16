@@ -230,6 +230,8 @@ contacts:
   keep_days: 90        # delete saved contacts after this long
   hunter:
     api_key:
+  monid:               # free people search from LinkedIn data (monid.ai, 30 a day);
+    enabled: false     # needs the monid command, which keeps its own key
 
 apply:
   browser: chrome      # uses your installed Chrome; falls back to Playwright's Chromium

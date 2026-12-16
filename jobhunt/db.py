@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS contacts (
     verified_at   TEXT,
     provenance    TEXT,              -- found (on a web page) | inferred (from the email pattern)
     sources       TEXT,              -- JSON: pages it was seen on
-    linkedin      TEXT,              -- only a link Hunter gave; Scout never opens LinkedIn
+    linkedin      TEXT,              -- a link Hunter or Monid gave; Scout never opens LinkedIn itself
     provider      TEXT,
     fetched_at    TEXT NOT NULL,
     hidden        INTEGER DEFAULT 0, -- you pressed "Not this person"
@@ -146,6 +146,34 @@ CREATE TABLE IF NOT EXISTS contact_lookups (
     found         INTEGER DEFAULT 0,
     ok            INTEGER DEFAULT 1, -- 1 = a finished search (kept as the cache)
     note          TEXT
+);
+-- people found with Monid's free search (monid.py), before you ask for their email
+CREATE TABLE IF NOT EXISTS monid_people (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    company       TEXT NOT NULL,     -- contacts.company_key
+    who           TEXT,              -- recruiters | team
+    name          TEXT NOT NULL,
+    title         TEXT,
+    at_company    TEXT,              -- the employer their profile shows
+    location      TEXT,
+    linkedin      TEXT NOT NULL,
+    same          INTEGER DEFAULT 1, -- 0 = the employer's name only looks similar
+    email         TEXT,              -- set once found; the person is then in contacts
+    tried_at      TEXT,
+    hidden        INTEGER DEFAULT 0,
+    fetched_at    TEXT NOT NULL,
+    UNIQUE(company, linkedin)
+);
+CREATE TABLE IF NOT EXISTS monid_searches (
+    company       TEXT NOT NULL,
+    who           TEXT NOT NULL,
+    at            TEXT NOT NULL,
+    PRIMARY KEY(company, who)
+);
+-- every Monid call, to stay inside its free daily limits
+CREATE TABLE IF NOT EXISTS monid_calls (
+    at            TEXT NOT NULL,
+    tool          TEXT NOT NULL      -- search | email
 );
 -- drafts of emails you might send yourself (outreach.py); Scout never sends them
 CREATE TABLE IF NOT EXISTS outreach (

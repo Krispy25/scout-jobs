@@ -236,6 +236,23 @@ def _contacts(args, cfg, conn) -> int:
     if row is None:
         print(f"No job with id {args.id}")
         return 1
+    if args.monid or args.email is not None:
+        from . import monid
+        try:
+            if args.email is not None:
+                out = monid.get_email(conn, cfg, row["company"], args.email)
+                print(out["message"] + (f" {out['email']}" if out["email"] else ""))
+                return 0
+            out = monid.find(conn, cfg, dict(row), who=args.who, refresh=args.refresh)
+        except contacts.ContactsError as e:
+            print(e)
+            return 1
+        print(out["message"])
+        for p in out["people"]:
+            print(f"  [{p['id']}] {p['name']}, {p['title'] or 'no title'} at {p['at_company'] or 'unknown'}"
+                  f"{'' if p['same'] else '  (check the company)'}\n      {p['linkedin']}")
+        print("Get one person's email with: python -m jobhunt contacts <job id> --email <number>")
+        return 0
     try:
         out = contacts.find(conn, cfg, dict(row), who=args.who, refresh=args.refresh)
     except contacts.ContactsError as e:
@@ -326,6 +343,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("contacts", help="recruiters and hiring managers at a job's company (your Hunter key)")
     p.add_argument("id"); p.add_argument("--who", choices=["recruiters", "team"], default="recruiters")
     p.add_argument("--refresh", action="store_true", help="look again (uses credits)")
+    p.add_argument("--monid", action="store_true", help="use Monid's free search instead of Hunter")
+    p.add_argument("--email", type=int, metavar="NUMBER", help="get the email of one person Monid listed")
     p = sub.add_parser("outreach", help="draft an email to one contact; you send it yourself")
     p.add_argument("id"); p.add_argument("email")
     sub.add_parser("claude-setup", help="print the settings that connect Scout to Claude Desktop / Claude Code")
