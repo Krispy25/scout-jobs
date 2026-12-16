@@ -129,7 +129,7 @@ def test_ask_scout_ratings_become_test_questions(home):
     conn = db.connect(home / "jobs.db")
     c = yaml.safe_load(cfg_path.read_text())
     acme = conn.execute("SELECT id FROM jobs WHERE company='acme'").fetchone()[0]
-    fake = FakeOllama({"reply": "It scores 82 [S2].", "sources": ["S2"]})
+    fake = FakeOllama({"reply": "It scores 82 [S1].", "sources": ["S1"]})
     from jobhunt import assistant
     out = assistant.ask(fake, "m", conn, c, RESUME, "what does this job score?", job_id=acme)
     assert out["answered"] and out["turn_id"]
@@ -148,7 +148,7 @@ def test_ask_scout_ratings_become_test_questions(home):
     assert rep["summary"]["rated_good"] == 1 and rep["summary"]["kept_sources"] == 1.0
     assert rep["summary"]["rated_wrong"] == 1 and rep["summary"]["reachable"] == 1.0
     # with a model: the good answer still holds; the wrong one is fixed when the reply has the correction
-    fixed = FakeOllama({"reply": "Requirements are SQL, Tableau, Python and Snowflake [S2]. It scores 82 [S2].", "sources": ["S2"]})
+    fixed = FakeOllama({"reply": "Requirements are SQL, Tableau, Python and Snowflake [S2]. It scores 82 [S1].", "sources": ["S2"]})
     rep = feedback.replay(conn, c, RESUME, ollama=fixed, model="m")
     assert rep["summary"]["still_good"] == 1.0 and rep["summary"]["fixed"] == 1.0
     assert conn.execute("SELECT COUNT(*) FROM ask_turns").fetchone()[0] == 2     # replays aren't logged

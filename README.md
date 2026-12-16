@@ -365,7 +365,7 @@ python -m pytest -q
 
 ### Checking Ask Scout
 
-`eval/` holds a made-up resume, 12 made-up postings and 45 questions with known
+`eval/` holds a made-up resume, 12 made-up postings and 55 questions with known
 answers, including questions the data can't answer and a posting that tries to
 trick the model. `python -m jobhunt eval` checks that the right passages are
 found (no model needed). Add `--model qwen2.5:7b` to also grade the answers:

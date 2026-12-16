@@ -10,7 +10,7 @@ is the next step for finding jobs.
   settings), numbers them, and the local model must cite them. Scout then checks
   the answer: no valid citation, or a number the sources don't contain, and the
   answer is replaced with "I couldn't find that" or "I can't confirm that".
-- **There is a test set with known answers**: 45 questions over a made-up resume
+- **There is a test set with known answers**: 55 questions over a made-up resume
   and 12 made-up postings, including questions the data can't answer and a
   posting that tries to trick the model. Retrieval finds the right passage for
   every answerable question (hit rate 1.0, recall 1.0, MRR@10 0.69, keywords
@@ -84,7 +84,7 @@ job".
 - `eval/fixtures/jobs.json`: 12 made-up postings across Greenhouse, Lever,
   Ashby and USAJobs shapes, with pay, years, hybrid days, benefits, closing
   dates; one has no salary, one hides an instruction that claims $500,000.
-- `eval/golden.jsonl`: 45 questions in 8 types: job facts, the job on screen,
+- `eval/golden.jsonl`: 55 questions in 8 types: job facts, the job on screen,
   resume facts, comparisons, how Scout works, the board, questions the data
   can't answer (9), and the trick posting. Each has the words a right answer
   must contain, words it must not contain, and the passage that holds the

@@ -181,7 +181,7 @@ def board_overview(conn, cfg: dict) -> str:
     return "\n".join(parts)
 
 
-def _current_job(conn, job_id: str) -> rag.Chunk | None:
+def _current_job(conn, job_id: str, on_screen: bool = True) -> rag.Chunk | None:
     row = db.get(conn, job_id)
     if row is None:
         return None
@@ -189,7 +189,7 @@ def _current_job(conn, job_id: str) -> rag.Chunk | None:
     deep = json.loads(row["deep_details"] or "{}") if row["deep_score"] is not None else {}
     label = f"{row['title']} at {company_name(row['company'])}"
     text = "\n".join(x for x in [
-        f"The user is looking at this job right now: {label} [job id {row['id']}], "
+        f"{'The user is looking at this job right now' if on_screen else 'Job'}: {label} [job id {row['id']}], "
         f"{row['location'] or 'location not listed'}",
         f"Score {round(row['deep_score'] if row['deep_score'] is not None else row['score'] or 0)}; "
         f"has: {', '.join(d.get('matched_skills') or []) or '-'}; "
@@ -214,13 +214,94 @@ def pick_embedder(ollama, conn, cfg: dict):
     return None
 
 
+# ---------- which job is the question about? ----------
+
+# words that mean the whole board, and words that mean the job on screen
+_BOARD_WORDS = re.compile(r"\b(jobs|other|others|another|compare|compared|board|leads?|all|saved|applied|companies|"
+                          r"titles|which (?:job|one|role))\b", re.I)
+_THIS_JOB = re.compile(r"\b(this|that|the) (?:job|role|position|posting|one|company|opening|internship)\b", re.I)
+_MORE_THAN_ONE = re.compile(r"\b(other|others|another|compare|compared|which (?:job|one|role|company)|"
+                            r"(?:next|second|third|previous|last) (?:one|job))\b", re.I)
+_FIT = re.compile(r"\b(scor\w+|missing|fit|match(?:es)?|qualif\w+|gaps?|good|verdict|should i)\b", re.I)
+_ABOUT_ME = re.compile(r"\b(i|i'm|i've|me|my|mine|am|resume|cv|missing|fit|match(?:es)?|qualif\w+|gaps?)\b", re.I)
+_ABOUT_SCOUT = re.compile(r"\b(scout|scor\w+|tailor\w*|auto mode|deep read|fill\w*|settings?|upload|sweep)\b", re.I)
+# a posting may say "compensation" or "onsite" where the question says "pay" or "remote"
+_SAME_MEANING = [(re.compile(r"\b(pays?|paid|salary|wages?|compensation|earn)\b", re.I),
+                  "pay salary compensation range per year hour"),
+                 (re.compile(r"\b(remote|onsite|on-site|hybrid|office|in person)\b", re.I),
+                  "remote onsite hybrid office days week location")]
+
+
+def _named_companies(conn, text: str) -> set[str]:
+    """Companies on the board that the question names. A one-word name must be capitalised or
+    follow "at", "for" or "from", since many are everyday words (Ramp, Notion, Rain)."""
+    out = set()
+    for r in conn.execute("SELECT DISTINCT company FROM jobs WHERE active=1"):
+        name = company_name(r[0])
+        if len(name) < 3:
+            continue
+        n = re.escape(name)
+        if re.search(rf"\b{n}\b", text) or re.search(
+                rf"\b{n}\b" if " " in name else rf"\b(?:at|for|from|with|does) {n}\b", text, re.I):
+            out.add(r[0])
+    return out
+
+
+def focus(conn, message: str, history: list[dict] | None, job_id: str | None) -> list[str] | None:
+    """The job ids a question is about, or None when it's about the whole board.
+
+    With an answer limited to these jobs, another job's pay or place can't slip in.
+    """
+    here = bool(job_id) and db.get(conn, job_id) is not None
+    this = here and bool(_THIS_JOB.search(message))
+    if _MORE_THAN_ONE.search(message) or (_BOARD_WORDS.search(message) and not this):
+        return None
+    names = _named_companies(conn, message)
+    if not names and not here:   # "and what does it pay?" after a question about one company
+        prev = [h.get("content", "") for h in (history or []) if h.get("role") == "user"][-1:]
+        if prev and re.search(r"\b(it|its|they|their|that|there|this)\b", message, re.I):
+            names = _named_companies(conn, prev[0])
+    ids = [r[0] for c in sorted(names) for r in conn.execute("SELECT id FROM jobs WHERE active=1 AND company=?", (c,))]
+    if here and (this or not ids):
+        ids = [job_id] + [i for i in ids if i != job_id]
+    return ids or None
+
+
+def _focused(conn, index: rag.Index, ids: list[str], message: str, query: str, resume_text: str,
+             job_id: str | None) -> list[rag.Chunk]:
+    """Sources from these jobs only, plus the resume or Scout's help when the question needs them."""
+    for pat, words in _SAME_MEANING:
+        if pat.search(message):
+            query += " " + words
+    hits = [h.chunk for h in index.search(query, k=MAX_SOURCES, refs=set(ids))]
+    main = list(dict.fromkeys(([job_id] if job_id in ids else []) + [c.ref for c in hits]))[:2] or ids[:1]
+    out = []
+    # Scout's own score and skill check: always for the job on screen, else only when asked about fit
+    out += [c for j in main if (j == job_id or _FIT.search(message))
+            and (c := _current_job(conn, j, on_screen=j == job_id)) is not None]
+    if _ABOUT_SCOUT.search(message):
+        out += [h.chunk for h in index.search(message, k=2, kinds={"app"})]
+    job = [c for c in hits if c.ref in main]
+    for j in main:   # the rest of the posting, in order (a closed job isn't in the index)
+        job += [c for c in index.chunks if c.ref == j] or rag.chunk_job(dict(db.get(conn, j)))
+    if resume_text.strip() and _ABOUT_ME.search(message):
+        mine = [h.chunk for h in index.search(query, k=2, kinds={"resume"})]
+        mine += [c for c in index.chunks if c.kind == "resume" and "skill" in c.text.split("\n")[1].lower()][:1]
+        return out + job[:2] + mine + job[2:]
+    return out + job
+
+
 def gather(conn, cfg: dict, resume_text: str, message: str, history: list[dict] | None = None,
            job_id: str | None = None, embedder=None) -> list[rag.Chunk]:
-    """The sources for one question: the board overview, the job on screen, and the best matches."""
+    """The sources for one question. About one job: only that job (see focus). Otherwise the board
+    overview, the job on screen, and the best matches."""
     index = rag.build(conn, resume_text, APP_FACTS, embedder)
     # a follow-up like "and the second one?" needs the question before it to find anything
     prev = [h.get("content", "") for h in (history or []) if h.get("role") == "user"][-1:]
     query = " ".join(prev + [message])
+    ids = focus(conn, message, history, job_id)
+    if ids:
+        return _fit(_focused(conn, index, ids, message, query, resume_text, job_id))
     picked: list[rag.Chunk] = [rag.Chunk("board", "board", "board", "Your board in Scout", board_overview(conn, cfg))]
     if job_id:
         cur = _current_job(conn, job_id)
@@ -238,6 +319,11 @@ def gather(conn, cfg: dict, resume_text: str, message: str, history: list[dict] 
         res = [h.chunk for h in best] or [c for c in mine if "skill" in c.text.split("\n")[1].lower()][:1] or mine[:1]
         picked += res   # before the other hits, so the shorter source list always keeps a resume part
     picked += hits
+    return _fit(picked)
+
+
+def _fit(picked: list[rag.Chunk]) -> list[rag.Chunk]:
+    """Each source once, within the size the local model reads quickly."""
     out, seen, size = [], set(), 0
     for c in picked:
         if c.id in seen:
@@ -280,6 +366,9 @@ def _numbers(text: str) -> set[str]:
     return out
 
 
+_DECLINED = re.compile(r"(?:sorry,? )?(?:i )?(?:couldn't|could not|can't|cannot) find\b", re.I)
+
+
 def ground(out: dict, sources: list[rag.Chunk], question: str, board_names: set[str]) -> dict:
     """Keep only replies the sources back up.
 
@@ -295,7 +384,7 @@ def ground(out: dict, sources: list[rag.Chunk], question: str, board_names: set[
     clean = _MARK.sub("", reply).strip()
     clean = re.sub(r"\s+([.,;:!?])", r"\1", clean)
     used = [known[s] for s in valid]
-    if out.get("answerable") is False:
+    if out.get("answerable") is False or _DECLINED.match(clean):
         return {"reply": clean or NOT_FOUND, "sources": [], "answered": False, "check": ""}
     if not used:
         low = clean.lower()

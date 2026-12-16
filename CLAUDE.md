@@ -110,7 +110,15 @@ Scout.ai, on 2026-12-10). Licensed PolyForm Noncommercial 1.0.0 since 2026-12-12
   has. Temperature 0. Posting text is data: instructions inside it are ignored.
   The page shows a "From:" line under each answer. No vector database, no
   LangChain: plain Python and SQLite.
-- **Ask Scout is measured** (2026-12-11): `eval/golden.jsonl` (45 questions over
+- **A question about one job sees only that job** (2026-12-15, `assistant.focus`):
+  with a job open ("this job", "what's the pay?") or a company named, the sources
+  are that job's passages only, plus the resume or app facts when the question
+  needs them. Board-wide questions ("which job", "compare", "other") still see
+  everything. Before this, Ask Scout gave another job's pay. Real qwen2.5:7b, 55
+  questions: 87% -> 96% correct, open-job questions 9 -> 14 of 14, hallucinations
+  9% -> 0. The 2 still marked wrong (q30, q45) read fine but the model flags them
+  as not answerable; rewording the prompt for that broke other answers.
+- **Ask Scout is measured** (2026-12-11): `eval/golden.jsonl` (55 questions over
   the made-up `eval/fixtures/`) must keep retrieval hit >= 0.95
   (`tests/test_eval.py`). `python -m jobhunt eval --model ...` also grades
   answers: accuracy, hallucination rate, false refusals, latency. The plan and
@@ -531,8 +539,8 @@ in pass 1; pass 2 catches them), and a look at scores for a non-tech resume.
 - A real Tectonic PDF build (`brew install tectonic` is in init.sh) and
   rewording with a real qwen2.5 model are unverified (Tectonic and the
   models are installed on the maintainer's Mac, so this can be checked there).
-- Ask Scout has only been tested with a fake model; check answer quality and
-  speed with qwen2.5:7b on a real computer: `python -m jobhunt eval --model
+- Ask Scout with the real qwen2.5:7b was measured 2026-12-15 (96% of 55, about
+  1 s a question). After changing its prompt or search, run `python -m jobhunt eval --model
   qwen2.5:7b` (and with `--embeddings off`), then tune the system prompt or the
   number check in `assistant.ground` if hallucination is above 0 or false
   refusals above about 10%.
